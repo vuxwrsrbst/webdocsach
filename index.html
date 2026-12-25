@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SáchCủaTôi - Đọc Sách & Lưu Trữ Truyện</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Google Fonts: Inter & Merriweather (cho chế độ đọc sách) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .reader-font {
+            font-family: 'Merriweather', Georgia, serif;
+        }
+        /* Tùy chỉnh thanh cuộn */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.5);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.7);
+        }
+        /* Định dạng nội dung bài báo / Wikipedia trong chế độ đọc sạch */
+        .reader-article h1, .reader-article h2, .reader-article h3 {
+            font-weight: 700;
+            margin-top: 1.5em;
+            margin-bottom: 0.5em;
+            line-height: 1.3;
+        }
+        .reader-article h1 { font-size: 1.75em; }
+        .reader-article h2 { font-size: 1.4em; border-bottom: 1px solid rgba(148,163,184,0.3); padding-bottom: 0.25em; }
+        .reader-article h3 { font-size: 1.15em; }
+        .reader-article p { margin-bottom: 1em; text-align: justify; }
+        .reader-article ul, .reader-article ol { margin-left: 1.5em; margin-bottom: 1em; list-style: disc; }
+        .reader-article ol { list-style: decimal; }
+        .reader-article a { color: #2563eb; text-decoration: underline; }
+        .reader-article img { max-width: 100%; height: auto; border-radius: 0.5rem; margin: 1em auto; display: block; }
+        .reader-article blockquote {
+            border-left: 4px solid #6366f1;
+            padding-left: 1rem;
+            font-style: italic;
+            opacity: 0.85;
+            margin: 1em 0;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Thông báo nhanh (Toast) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Thanh nổi tra cứu nhanh khi bôi đen văn bản -->
+    <button id="quick-lookup-btn" class="hidden fixed z-[90] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-1.5 rounded-full shadow-lg flex items-center gap-1.5 transition-transform">
+        <i class="fa-solid fa-magnifying-glass"></i> Tra cứu nhanh
+    </button>
+
+    <!-- ==================== GIAO DIỆN 1: THƯ VIỆN ==================== -->
+    <div id="library-view" class="flex-1 flex flex-col">
+        <!-- Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-lg shadow-sm">
+                        <i class="fa-solid fa-book-open-reader"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-lg font-bold text-slate-900 leading-tight">SáchCủaTôi</h1>
+                        <p class="text-xs text-slate-500">Thư viện sách, truyện & bài báo cá nhân</p>
+                    </div>
+                </div>
+
+                <!-- Thanh tìm kiếm -->
+                <div class="flex-1 min-w-[200px] max-w-md relative">
+                    <i class="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input type="text" id="search-input" placeholder="Tìm theo tên sách, tác giả, ghi chú..."
+                        class="w-full pl-9 pr-4 py-2 text-sm bg-slate-100 border border-transparent focus:border-indigo-500 focus:bg-white rounded-xl outline-none transition">
+                </div>
+
+                <!-- Các nút hành động -->
+                <div class="flex items-center gap-2">
+                    <button onclick="exportData()" title="Xuất bản sao lưu JSON"
+                        class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-download"></i>
+                        <span class="hidden sm:inline">Xuất</span>
+                    </button>
+                    <label title="Nhập bản sao lưu JSON"
+                        class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-upload"></i>
+                        <span class="hidden sm:inline">Nhập</span>
+                        <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importData(event)">
+                    </label>
+                    <button onclick="openAddModal()"
+                        class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Thêm sách</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Bộ lọc -->
+        <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-2 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2" id="filter-tabs">
+                <button data-filter="all" onclick="setFilter('all')" class="filter-btn active px-3.5 py-1.5 text-xs font-medium rounded-full bg-indigo-600 text-white transition">Tất cả</button>
+                <button data-filter="pdf" onclick="setFilter('pdf')" class="filter-btn px-3.5 py-1.5 text-xs font-medium rounded-full bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">
+                    <i class="fa-solid fa-file-pdf text-rose-500 mr-1"></i> PDF
+                </button>
+                <button data-filter="link" onclick="setFilter('link')" class="filter-btn px-3.5 py-1.5 text-xs font-medium rounded-full bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">
+                    <i class="fa-solid fa-link text-sky-500 mr-1"></i> Link / Wiki
+                </button>
+                <button data-filter="text" onclick="setFilter('text')" class="filter-btn px-3.5 py-1.5 text-xs font-medium rounded-full bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition">
+                    <i class="fa-solid fa-align-left text-emerald-500 mr-1"></i> Văn bản
+                </button>
+            </div>
+            <div class="text-xs text-slate-500 font-medium" id="book-count">0 cuốn sách</div>
+        </div>
+
+        <!-- Lưới hiển thị sách -->
+        <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1">
+            <div id="books-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"></div>
+
+            <!-- Trạng thái trống -->
+            <div id="empty-state" class="hidden flex flex-col items-center justify-center py-20 text-center">
+                <div class="w-20 h-20 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center text-3xl mb-4">
+                    <i class="fa-solid fa-books"></i>
+                    <i class="fa-solid fa-book-open"></i>
+                </div>
+                <h2 class="text-lg font-bold text-slate-800 mb-1">Thư viện của bạn đang trống</h2>
+                <p class="text-sm text-slate-500 max-w-sm mb-6">
+                    Bắt đầu lưu trữ file PDF, đường link Wikipedia, bài báo hoặc dán trực tiếp nội dung truyện để đọc, ghi chú và đánh dấu trang.
+                </p>
+                <button onclick="openAddModal()"
+                    class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                    <i class="fa-solid fa-plus"></i> Thêm sách mới ngay
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== GIAO DIỆN 2: TRÌNH ĐỌC SÁCH ==================== -->
+    <div id="reader-view" class="hidden fixed inset-0 z-40 flex flex-col bg-white">
+        <!-- Thanh công cụ trên cùng của trình đọc -->
+        <header id="reader-header" class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <button onclick="closeReader()" class="p-2 text-slate-600 hover:bg-slate-100 rounded-xl transition shrink-0" title="Quay lại thư viện">
+                    <i class="fa-solid fa-arrow-left"></i>
+                </button>
+                <div class="min-w-0">
+                    <h2 id="reader-title" class="text-sm sm:text-base font-bold text-slate-900 truncate">Tiêu đề sách</h2>
+                    <p id="reader-meta" class="text-[11px] text-slate-500 truncate">Tác giả</p>
+                </div>
+            </div>
+
+            <!-- Điều khiển riêng cho từng loại -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- Điều khiển PDF -->
+                <div id="pdf-controls" class="hidden flex items-center gap-1 bg-slate-100 rounded-xl p-1">
+                    <button onclick="changePdfPage(-1)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-700 transition"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+                    <span class="text-xs font-medium px-2 whitespace-nowrap">
+                        <span id="pdf-page-num">1</span> / <span id="pdf-page-count">1</span>
+                    </span>
+                    <button onclick="changePdfPage(1)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-700 transition"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+                    <button onclick="zoomPdf(-0.2)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-700 transition hidden sm:flex" title="Thu nhỏ"><i class="fa-solid fa-minus text-xs"></i></button>
+                    <button onclick="zoomPdf(0.2)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-700 transition hidden sm:flex" title="Phóng to"><i class="fa-solid fa-plus text-xs"></i></button>
+                </div>
+
+                <!-- Điều khiển Link (Reader / Iframe) -->
+                <div id="link-controls" class="hidden flex items-center gap-1 bg-slate-100 rounded-xl p-1">
+                    <button id="btn-mode-reader" onclick="switchLinkMode('reader')" class="px-2.5 py-1 text-xs font-medium rounded-lg bg-white shadow-sm text-indigo-600 transition">Đọc sạch</button>
+                    <button id="btn-mode-iframe" onclick="switchLinkMode('iframe')" class="px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 hover:bg-white transition">Web gốc</button>
+                    <button onclick="refreshLinkContent()" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-600 transition" title="Tải lại nội dung"><i class="fa-solid fa-rotate-right text-xs"></i></button>
+                </div>
+
+                <!-- Nút chỉnh cỡ chữ / màu nền -->
+                <div id="text-controls" class="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
+                    <button onclick="changeFontSize(-2)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-700 font-bold text-xs transition" title="Giảm cỡ chữ">A-</button>
+                    <button onclick="changeFontSize(2)" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-700 font-bold text-xs transition" title="Tăng cỡ chữ">A+</button>
+                    <button onclick="cycleReaderTheme()" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white text-slate-700 transition" title="Đổi màu nền đọc">
+                        <i class="fa-solid fa-circle-half-stroke text-xs"></i>
+                    </button>
+                </div>
+
+                <!-- Nút Đánh dấu trang nhanh -->
+                <button onclick="quickBookmark()" class="p-2 text-amber-500 hover:bg-amber-50 rounded-xl transition" title="Đánh dấu vị trí hiện tại">
+                    <i class="fa-solid fa-bookmark"></i>
+                </button>
+
+                <!-- Nút mở Sidebar (Ghi chú / Dấu trang / Tra cứu) -->
+                <button onclick="toggleSidebar()" class="px-3 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-note-sticky"></i>
+                    <span class="hidden md:inline">Ghi chú & Tra cứu</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Vùng nội dung chính + Sidebar -->
+        <div class="flex-1 flex overflow-hidden relative">
+            <!-- Vùng đọc -->
+            <div id="reader-content-area" class="flex-1 overflow-y-auto bg-slate-100 transition-colors duration-200">
+                <!-- 1. Khung đọc PDF -->
+                <div id="pdf-container" class="hidden min-h-full flex flex-col items-center py-6 px-3">
+                    <div class="bg-white shadow-md rounded-lg overflow-hidden max-w-full">
+                        <canvas id="pdf-canvas" class="max-w-full h-auto block"></canvas>
+                    </div>
+                </div>
+
+                <!-- 2. Khung đọc Văn bản / Reader Mode (Wikipedia & Bài báo) -->
+                <div id="text-container" class="hidden max-w-3xl mx-auto px-5 sm:px-10 py-8 sm:py-12 min-h-full reader-font reader-article">
+                    <div id="reader-loading" class="hidden flex flex-col items-center justify-center py-20 text-slate-500">
+                        <i class="fa-solid fa-spinner fa-spin text-3xl text-indigo-500 mb-3"></i>
+                        <p class="text-sm">Đang trích xuất nội dung sạch để đọc...</p>
+                    </div>
+                    <div id="reader-error" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-6 text-center my-6 font-sans">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-500 text-2xl mb-2"></i>
+                        <h3 class="text-sm font-bold text-slate-800 mb-1">Không thể tự động trích xuất nội dung trang này</h3>
+                        <p class="text-xs text-slate-600 mb-4">Trang web này có thể chặn truy cập tự động. Bạn có thể chuyển sang xem bản gốc (Iframe) hoặc dán nội dung thủ công.</p>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            <button onclick="switchLinkMode('iframe')" class="px-3.5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition">Xem web gốc (Iframe)</button>
+                            <button onclick="openManualPasteModal()" class="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition">Dán nội dung thủ công</button>
+                            <a id="reader-external-link" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition">Mở tab mới <i class="fa-solid fa-arrow-up-right-from-square ml-1"></i></a>
+                        </div>
+                    </div>
+                    <div id="text-content-body"></div>
+                </div>
+
+                <!-- 3. Khung đọc Iframe -->
+                <div id="iframe-container" class="hidden w-full h-full flex flex-col">
+                    <div class="bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-[11px] text-amber-800 flex items-center justify-between gap-2">
+                        <span><i class="fa-solid fa-circle-info mr-1"></i> Một số trang web chặn hiển thị trong khung nhúng.</span>
+                        <a id="iframe-open-new" href="#" target="_blank" rel="noopener noreferrer" class="font-semibold underline whitespace-nowrap">Mở tab mới</a>
+                    </div>
+                    <iframe id="reader-iframe" class="w-full flex-1 border-0 bg-white" sandbox="allow-same-origin allow-scripts allow-popups allow-forms"></iframe>
+                </div>
+            </div>
+
+            <!-- Sidebar phải: Ghi chú / Đánh dấu / Tra cứu & Giải thích -->
+            <aside id="reader-sidebar" class="hidden w-80 sm:w-96 bg-white border-l border-slate-200 flex flex-col shrink-0 shadow-xl sm:shadow-none absolute sm:relative right-0 top-0 bottom-0 z-20">
+                <!-- Tabs Sidebar -->
+                <div class="flex border-b border-slate-200 bg-slate-50 p-1.5 gap-1">
+                    <button id="tab-btn-notes" onclick="switchSidebarTab('notes')" class="flex-1 py-2 text-xs font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition">
+                        <i class="fa-solid fa-note-sticky mr-1"></i> Ghi chú
+                    </button>
+                    <button id="tab-btn-bookmarks" onclick="switchSidebarTab('bookmarks')" class="flex-1 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:bg-white/60 transition">
+                        <i class="fa-solid fa-bookmark mr-1"></i> Đánh dấu
+                    </button>
+                    <button id="tab-btn-lookup" onclick="switchSidebarTab('lookup')" class="flex-1 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:bg-white/60 transition">
+                        <i class="fa-solid fa-magnifying-glass mr-1"></i> Tra cứu
+                    </button>
+                </div>
+
+                <!-- Nội dung Tab: Ghi chú -->
+                <div id="tab-content-notes" class="flex-1 flex flex-col overflow-hidden p-4">
+                    <div class="mb-3">
+                        <textarea id="new-note-input" rows="3" placeholder="Viết ghi chú, cảm nhận hoặc trích dẫn hay..."
+                            class="w-full p-3 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 focus:bg-white outline-none resize-none"></textarea>
+                        <button onclick="addNote()" class="mt-2 w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition">
+                            <i class="fa-solid fa-plus mr-1"></i> Lưu ghi chú
+                        </button>
+                    </div>
+                    <div id="notes-list" class="flex-1 overflow-y-auto space-y-2.5 pr-1"></div>
+                </div>
+
+                <!-- Nội dung Tab: Đánh dấu trang -->
+                <div id="tab-content-bookmarks" class="hidden flex-1 flex flex-col overflow-hidden p-4">
+                    <div class="mb-3 flex gap-2">
+                        <input type="text" id="new-bookmark-label" placeholder="Tên dấu trang (vd: Chương 3)..."
+                            class="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 focus:bg-white outline-none">
+                        <button onclick="addBookmark()" class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-xl transition shrink-0">
+                            Đánh dấu
+                        </button>
+                    </div>
+                    <div id="bookmarks-list" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+                </div>
+
+                <!-- Nội dung Tab: Tra cứu & Giải thích -->
+                <div id="tab-content-lookup" class="hidden flex-1 flex flex-col overflow-hidden p-4">
+                    <div class="flex gap-1.5 mb-2">
+                        <button id="lookup-src-wiki" onclick="setLookupSource('wiki')" class="flex-1 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 transition">
+                            <i class="fa-brands fa-wikipedia-w mr-1"></i> Wikipedia
+                        </button>
+                        <button id="lookup-src-ai" onclick="setLookupSource('ai')" class="flex-1 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 text-slate-600 border border-transparent hover:bg-slate-200 transition">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Giải thích AI
+                        </button>
+                    </div>
+
+                    <div class="flex gap-1.5 mb-2">
+                        <input type="text" id="lookup-query" placeholder="Nhập từ khóa, khái niệm cần tìm..."
+                            onkeydown="if(event.key==='Enter') runLookup()"
+                            class="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:border-indigo-500 focus:bg-white outline-none">
+                        <button onclick="runLookup()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition shrink-0">
+                            Tìm
+                        </button>
+                    </div>
+
+                    <div id="lookup-lang-row" class="flex items-center justify-between text-[11px] text-slate-500 mb-3">
+                        <span>Ngôn ngữ Wikipedia:</span>
+                        <select id="wiki-lang" class="bg-slate-100 border border-slate-200 rounded-lg px-2 py-0.5 text-[11px] outline-none">
+                            <option value="vi">Tiếng Việt</option>
+                            <option value="en">English</option>
+                        </select>
+                    </div>
+
+                    <div id="lookup-result" class="flex-1 overflow-y-auto text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                        <p class="text-slate-400 text-center py-8">Nhập từ khóa ở trên hoặc bôi đen một đoạn chữ khi đang đọc để tra cứu và giải thích nhanh.</p>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: THÊM SÁCH MỚI ==================== -->
+    <div id="add-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-900">Thêm sách / tài liệu mới</h3>
+                <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-600 p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <form id="add-book-form" onsubmit="handleAddBook(event)" class="p-6 space-y-4">
+                <!-- Chọn loại -->
+                <div class="grid grid-cols-3 gap-2">
+                    <label class="cursor-pointer">
+                        <input type="radio" name="book-type" value="pdf" checked onchange="toggleAddFields()" class="peer sr-only">
+                        <div class="p-2.5 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 text-xs font-semibold transition">
+                            <i class="fa-solid fa-file-pdf text-rose-500 block text-base mb-1"></i> File PDF
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="book-type" value="link" onchange="toggleAddFields()" class="peer sr-only">
+                        <div class="p-2.5 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 text-xs font-semibold transition">
+                            <i class="fa-solid fa-link text-sky-500 block text-base mb-1"></i> Đường link
+                        </div>
+                    </label>
+                    <label class="cursor-pointer">
+                        <input type="radio" name="book-type" value="text" onchange="toggleAddFields()" class="peer sr-only">
+                        <div class="p-2.5 text-center rounded-xl border border-slate-200 peer-checked:border-indigo-600 peer-checked:bg-indigo-50 peer-checked:text-indigo-700 text-xs font-semibold transition">
+                            <i class="fa-solid fa-align-left text-emerald-500 block text-base mb-1"></i> Văn bản
+                        </div>
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tên sách / truyện *</label>
+                        <input type="text" id="book-title-input" required placeholder="Vd: Lịch sử Việt Nam..."
+                            class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:border-indigo-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Tác giả / Nguồn</label>
+                        <input type="text" id="book-author-input" placeholder="Vd: Wikipedia, Nguyễn Nhật Ánh..."
+                            class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:border-indigo-500 outline-none">
+                    </div>
+                </div>
+
+                <!-- Field: PDF -->
+                <div id="field-pdf">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Chọn file PDF từ máy *</label>
+                    <input type="file" id="book-pdf-input" accept="application/pdf"
+                        class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-200 rounded-xl p-1.5">
+                    <p class="text-[11px] text-slate-400 mt-1">File PDF được lưu trực tiếp trong IndexedDB của trình duyệt.</p>
+                </div>
+
+                <!-- Field: Link -->
+                <div id="field-link" class="hidden">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Đường link (Wikipedia, bài báo, blog...) *</label>
+                    <input type="url" id="book-url-input" placeholder="https://vi.wikipedia.org/wiki/..."
+                        class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:border-indigo-500 outline-none">
+                </div>
+
+                <!-- Field: Text -->
+                <div id="field-text" class="hidden">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nội dung truyện / tài liệu *</label>
+                    <textarea id="book-text-input" rows="5" placeholder="Dán nội dung truyện hoặc bài viết vào đây..."
+                        class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:border-indigo-500 outline-none resize-none"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeAddModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Hủy</button>
+                    <button type="submit" class="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition">Lưu vào thư viện</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: DÁN NỘI DUNG THỦ CÔNG ==================== -->
+    <div id="manual-paste-modal" class="hidden fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-900">Dán nội dung thủ công</h3>
+                <button onclick="document.getElementById('manual-paste-modal').classList.add('hidden')" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-5 space-y-3">
+                <textarea id="manual-paste-input" rows="8" placeholder="Copy nội dung từ trang web gốc và dán vào đây để đọc sạch và ghi chú..."
+                    class="w-full p-3 text-sm border border-slate-200 rounded-xl focus:border-indigo-500 outline-none resize-none"></textarea>
+                <div class="flex justify-end gap-2">
+                    <button onclick="document.getElementById('manual-paste-modal').classList.add('hidden')" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl">Hủy</button>
+                    <button onclick="saveManualPaste()" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl">Lưu & Đọc ngay</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: XÁC NHẬN ==================== -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 text-center">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-xl mx-auto mb-3">
+                <i class="fa-solid fa-trash-can"></i>
+            </div>
+            <h3 id="confirm-title" class="text-base font-bold text-slate-900 mb-1">Xác nhận xóa</h3>
+            <p id="confirm-message" class="text-xs text-slate-500 mb-5">Hành động này không thể hoàn tác.</p>
+            <div class="flex justify-center gap-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">Hủy</button>
+                <button id="confirm-ok-btn" class="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">Xác nhận</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== CẤU HÌNH & BIẾN TOÀN CỤC ====================
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        const STORAGE_KEY = 'sachcuatoi_library_v1';
+        const DB_NAME = 'SachCuaToiDB';
+        const DB_VERSION = 1;
+        const PDF_STORE = 'pdfs';
+        const CACHE_STORE = 'link_cache';
+
+        // Dữ liệu mẫu ban đầu (đã đặt về 0 để chia sẻ bản sạch)
+        const SAMPLE_BOOKS = [];
+
+        let books = [];
+        let currentFilter = 'all';
+        let currentBook = null;
+        let currentLinkMode = 'reader';
+        let currentLookupSource = 'wiki';
+        let confirmCallback = null;
+
+        // Cài đặt trình đọc
+        let readerSettings = {
+            theme: 'light', // light | sepia | dark
+            fontSize: 18,
+            lineHeight: 1.8
+        };
+
+        // Trạng thái PDF.js
+        let pdfDoc = null;
+        let pdfPageNum = 1;
+        let pdfScale = 1.3;
+        let pdfRendering = false;
+        let pdfPagePending = null;
+
+        let dbInstance = null;
+
+        // ==================== KHỞI TẠO INDEXEDDB ====================
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                if (dbInstance) return resolve(dbInstance);
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(PDF_STORE)) {
+                        db.createObjectStore(PDF_STORE, { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains(CACHE_STORE)) {
+                        db.createObjectStore(CACHE_STORE, { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    dbInstance = e.target.result;
+                    resolve(dbInstance);
+                };
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function saveToStore(storeName, data) {
+            const db = await initDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                tx.objectStore(storeName).put(data);
+                tx.oncomplete = () => resolve();
+                tx.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function getFromStore(storeName, id) {
+            const db = await initDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const req = tx.objectStore(storeName).get(id);
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function deleteFromStore(storeName, id) {
+            const db = await initDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                tx.objectStore(storeName).delete(id);
+                tx.oncomplete = () => resolve();
+                tx.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        // ==================== TIỆN ÍCH CHUNG ====================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `${colors[type] || colors.info} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium pointer-events-auto flex items-center gap-2`;
+            el.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : type === 'info' ? 'fa-circle-info' : 'fa-circle-check'}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3000);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function saveBooks() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+        }
+
+        function loadBooks() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                books = raw ? JSON.parse(raw) : [...SAMPLE_BOOKS];
+            } catch {
+                books = [...SAMPLE_BOOKS];
+            }
+        }
+
+        // ==================== HIỂN THỊ THƯ VIỆN ====================
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                const active = btn.dataset.filter === filter;
+                btn.className = active
+                    ? 'filter-btn active px-3.5 py-1.5 text-xs font-medium rounded-full bg-indigo-600 text-white transition'
+                    : 'filter-btn px-3.5 py-1.5 text-xs font-medium rounded-full bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 transition';
+            });
+            renderLibrary();
+        }
+
+        function renderLibrary() {
+            const grid = document.getElementById('books-grid');
+            const emptyState = document.getElementById('empty-state');
+            const query = (document.getElementById('search-input').value || '').trim().toLowerCase();
+
+            const filtered = books.filter(b => {
+                if (currentFilter !== 'all' && b.type !== currentFilter) return false;
+                if (!query) return true;
+                const matchTitle = (b.title || '').toLowerCase().includes(query);
+                const matchAuthor = (b.author || '').toLowerCase().includes(query);
+                const matchNotes = (b.notes || []).some(n => (n.text || '').toLowerCase().includes(query));
+                return matchTitle || matchAuthor || matchNotes;
+            });
+
+            document.getElementById('book-count').textContent = `${filtered.length} cuốn sách`;
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            grid.innerHTML = filtered.map(book => {
+                const badge = book.type === 'pdf'
+                    ? '<span class="px-2 py-0.5 text-[10px] font-semibold bg-rose-50 text-rose-600 rounded-md"><i class="fa-solid fa-file-pdf mr-1"></i>PDF</span>'
+                    : book.type === 'link'
+                    ? `<span class="px-2 py-0.5 text-[10px] font-semibold bg-sky-50 text-sky-600 rounded-md"><i class="fa-solid fa-link mr-1"></i>${(book.url || '').includes('wikipedia.org') ? 'Wikipedia' : 'Link'}</span>`
+                    : '<span class="px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-600 rounded-md"><i class="fa-solid fa-align-left mr-1"></i>Văn bản</span>';
+
+                const notesCount = (book.notes || []).length;
+                const bmCount = (book.bookmarks || []).length;
+                const dateStr = book.createdAt ? new Date(book.createdAt).toLocaleDateString('vi-VN') : '';
+
+                return `
+                    <div class="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between shadow-sm hover:shadow-md hover:border-indigo-200 transition group">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-2">
+                                ${badge}
+                                <button onclick="confirmDeleteBook('${book.id}')" class="text-slate-300 hover:text-rose-500 p-1 transition" title="Xóa sách">
+                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                </button>
+                            </div>
+                            <h3 class="text-sm font-bold text-slate-900 line-clamp-2 mb-1 cursor-pointer group-hover:text-indigo-600 transition" onclick="openReader('${book.id}')">
+                                ${escapeHtml(book.title)}
+                            </h3>
+                            <p class="text-xs text-slate-500 truncate mb-3">${escapeHtml(book.author || 'Không rõ nguồn')}</p>
+                        </div>
+                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-3 text-[11px] text-slate-500">
+                                <span title="Số ghi chú"><i class="fa-solid fa-note-sticky text-indigo-400 mr-1"></i>${notesCount}</span>
+                                <span title="Số đánh dấu"><i class="fa-solid fa-bookmark text-amber-400 mr-1"></i>${bmCount}</span>
+                                <span class="hidden sm:inline text-slate-400">${dateStr}</span>
+                            </div>
+                            <button onclick="openReader('${book.id}')" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white text-xs font-semibold rounded-lg transition">
+                                Đọc
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==================== THÊM / XÓA SÁCH ====================
+        function openAddModal() {
+            document.getElementById('add-book-form').reset();
+            toggleAddFields();
+            document.getElementById('add-modal').classList.remove('hidden');
+        }
+
+        function closeAddModal() {
+            document.getElementById('add-modal').classList.add('hidden');
+        }
+
+        function toggleAddFields() {
+            const type = document.querySelector('input[name="book-type"]:checked').value;
+            document.getElementById('field-pdf').classList.toggle('hidden', type !== 'pdf');
+            document.getElementById('field-link').classList.toggle('hidden', type !== 'link');
+            document.getElementById('field-text').classList.toggle('hidden', type !== 'text');
+        }
+
+        async function handleAddBook(e) {
+            e.preventDefault();
+            const type = document.querySelector('input[name="book-type"]:checked').value;
+            const title = document.getElementById('book-title-input').value.trim();
+            const author = document.getElementById('book-author-input').value.trim();
+            const id = 'book_' + Date.now();
+
+            const newBook = {
+                id,
+                type,
+                title,
+                author: author || (type === 'link' ? 'Nguồn Internet' : 'Cá nhân'),
+                createdAt: Date.now(),
+                notes: [],
+                bookmarks: [],
+                lastPage: 1
+            };
+
+            if (type === 'pdf') {
+                const file = document.getElementById('book-pdf-input').files[0];
+                if (!file) return showToast('Vui lòng chọn một file PDF!', 'error');
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    await saveToStore(PDF_STORE, { id, data: arrayBuffer, name: file.name });
+                } catch {
+                    return showToast('Không thể lưu file PDF vào trình duyệt.', 'error');
+                }
+            } else if (type === 'link') {
+                const url = document.getElementById('book-url-input').value.trim();
+                if (!url) return showToast('Vui lòng nhập đường link hợp lệ!', 'error');
+                newBook.url = url;
+            } else {
+                const content = document.getElementById('book-text-input').value.trim();
+                if (!content) return showToast('Vui lòng nhập nội dung văn bản!', 'error');
+                newBook.content = content;
+            }
+
+            books.unshift(newBook);
+            saveBooks();
+            closeAddModal();
+            renderLibrary();
+            showToast('Đã thêm sách vào thư viện!');
+        }
+
+        function confirmDeleteBook(id) {
+            const book = books.find(b => b.id === id);
+            if (!book) return;
+            openConfirmModal(`Xóa "${book.title}"?`, 'Toàn bộ ghi chú, dấu trang và file lưu trữ của sách này sẽ bị xóa.', async () => {
+                books = books.filter(b => b.id !== id);
+                saveBooks();
+                if (book.type === 'pdf') await deleteFromStore(PDF_STORE, id).catch(() => {});
+                if (book.type === 'link') await deleteFromStore(CACHE_STORE, id).catch(() => {});
+                renderLibrary();
+                showToast('Đã xóa sách khỏi thư viện.');
+            });
+        }
+
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCallback = null;
+        }
+
+        // ==================== TRÌNH ĐỌC SÁCH ====================
+        async function openReader(id) {
+            const book = books.find(b => b.id === id);
+            if (!book) return;
+            currentBook = book;
+
+            document.getElementById('library-view').classList.add('hidden');
+            document.getElementById('reader-view').classList.remove('hidden');
+            document.getElementById('reader-title').textContent = book.title;
+            document.getElementById('reader-meta').textContent = book.author || '';
+
+            // Ẩn tất cả container & control
+            document.getElementById('pdf-container').classList.add('hidden');
+            document.getElementById('text-container').classList.add('hidden');
+            document.getElementById('iframe-container').classList.add('hidden');
+            document.getElementById('pdf-controls').classList.add('hidden');
+            document.getElementById('link-controls').classList.add('hidden');
+            document.getElementById('text-controls').classList.add('hidden');
+            document.getElementById('reader-error').classList.add('hidden');
+            document.getElementById('reader-loading').classList.add('hidden');
+
+            applyReaderTheme();
+            renderNotes();
+            renderBookmarks();
+
+            if (book.type === 'pdf') {
+                document.getElementById('pdf-container').classList.remove('hidden');
+                document.getElementById('pdf-controls').classList.remove('hidden');
+                await loadPdfBook(book);
+            } else if (book.type === 'text') {
+                document.getElementById('text-container').classList.remove('hidden');
+                document.getElementById('text-controls').classList.remove('hidden');
+                const body = document.getElementById('text-content-body');
+                body.innerHTML = (book.content || '').split(/\n+/).map(p => `<p>${escapeHtml(p)}</p>`).join('');
+            } else if (book.type === 'link') {
+                document.getElementById('link-controls').classList.remove('hidden');
+                document.getElementById('reader-external-link').href = book.url;
+                document.getElementById('iframe-open-new').href = book.url;
+                switchLinkMode('reader');
+            }
+        }
+
+        function closeReader() {
+            document.getElementById('reader-view').classList.add('hidden');
+            document.getElementById('library-view').classList.remove('hidden');
+            document.getElementById('quick-lookup-btn').classList.add('hidden');
+            currentBook = null;
+            pdfDoc = null;
+            renderLibrary();
+        }
+
+        function applyReaderTheme() {
+            const area = document.getElementById('reader-content-area');
+            const textContainer = document.getElementById('text-container');
+            textContainer.style.fontSize = readerSettings.fontSize + 'px';
+            textContainer.style.lineHeight = readerSettings.lineHeight;
+
+            area.classList.remove('bg-slate-100', 'bg-[#f4ecd8]', 'bg-slate-900', 'text-slate-800', 'text-[#433422]', 'text-slate-200');
+            if (readerSettings.theme === 'sepia') {
+                area.classList.add('bg-[#f4ecd8]', 'text-[#433422]');
+            } else if (readerSettings.theme === 'dark') {
+                area.classList.add('bg-slate-900', 'text-slate-200');
+            } else {
+                area.classList.add('bg-slate-100', 'text-slate-800');
+            }
+        }
+
+        function cycleReaderTheme() {
+            const order = ['light', 'sepia', 'dark'];
+            readerSettings.theme = order[(order.indexOf(readerSettings.theme) + 1) % order.length];
+            applyReaderTheme();
+        }
+
+        function changeFontSize(delta) {
+            readerSettings.fontSize = Math.max(13, Math.min(28, readerSettings.fontSize + delta));
+            applyReaderTheme();
+        }
+
+        // ==================== ĐỌC PDF ====================
+        async function loadPdfBook(book) {
+            try {
+                const record = await getFromStore(PDF_STORE, book.id);
+                if (!record || !record.data) {
+                    showToast('Không tìm thấy dữ liệu file PDF.', 'error');
+                    return;
+                }
+                const loadingTask = pdfjsLib.getDocument({ data: record.data });
+                pdfDoc = await loadingTask.promise;
+                document.getElementById('pdf-page-count').textContent = pdfDoc.numPages;
+                pdfPageNum = Math.min(book.lastPage || 1, pdfDoc.numPages);
+                renderPdfPage(pdfPageNum);
+            } catch {
+                showToast('Lỗi khi mở file PDF.', 'error');
+            }
+        }
+
+        function renderPdfPage(num) {
+            if (!pdfDoc) return;
+            pdfRendering = true;
+            pdfDoc.getPage(num).then(page => {
+                const canvas = document.getElementById('pdf-canvas');
+                const ctx = canvas.getContext('2d');
+                const viewport = page.getViewport({ scale: pdfScale });
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+
+                page.render({ canvasContext: ctx, viewport }).promise.then(() => {
+                    pdfRendering = false;
+                    document.getElementById('pdf-page-num').textContent = num;
+                    if (currentBook) {
+                        currentBook.lastPage = num;
+                        saveBooks();
+                    }
+                    if (pdfPagePending !== null) {
+                        const next = pdfPagePending;
+                        pdfPagePending = null;
+                        renderPdfPage(next);
+                    }
+                });
+            });
+        }
+
+        function changePdfPage(delta) {
+            if (!pdfDoc) return;
+            const target = pdfPageNum + delta;
+            if (target < 1 || target > pdfDoc.numPages) return;
+            pdfPageNum = target;
+            if (pdfRendering) {
+                pdfPagePending = pdfPageNum;
+            } else {
+                renderPdfPage(pdfPageNum);
+            }
+        }
+
+        function zoomPdf(delta) {
+            if (!pdfDoc) return;
+            pdfScale = Math.max(0.6, Math.min(3.0, pdfScale + delta));
+            renderPdfPage(pdfPageNum);
+        }
+
+        // ==================== ĐỌC LINK (WIKIPEDIA & BÀI BÁO) ====================
+        function switchLinkMode(mode) {
+            currentLinkMode = mode;
+            const btnReader = document.getElementById('btn-mode-reader');
+            const btnIframe = document.getElementById('btn-mode-iframe');
+            const textControls = document.getElementById('text-controls');
+            const textContainer = document.getElementById('text-container');
+            const iframeContainer = document.getElementById('iframe-container');
+
+            if (mode === 'reader') {
+                btnReader.className = 'px-2.5 py-1 text-xs font-medium rounded-lg bg-white shadow-sm text-indigo-600 transition';
+                btnIframe.className = 'px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 hover:bg-white transition';
+                textControls.classList.remove('hidden');
+                iframeContainer.classList.add('hidden');
+                textContainer.classList.remove('hidden');
+                loadLinkReaderContent(currentBook, false);
+            } else {
+                btnIframe.className = 'px-2.5 py-1 text-xs font-medium rounded-lg bg-white shadow-sm text-indigo-600 transition';
+                btnReader.className = 'px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 hover:bg-white transition';
+                textControls.classList.add('hidden');
+                textContainer.classList.add('hidden');
+                iframeContainer.classList.remove('hidden');
+                document.getElementById('reader-iframe').src = currentBook.url;
+            }
+        }
+
+        function refreshLinkContent() {
+            if (!currentBook || currentBook.type !== 'link') return;
+            if (currentLinkMode === 'reader') {
+                loadLinkReaderContent(currentBook, true);
+            } else {
+                document.getElementById('reader-iframe').src = currentBook.url;
+            }
+        }
+
+        async function loadLinkReaderContent(book, forceRefresh = false) {
+            const loading = document.getElementById('reader-loading');
+            const errorBox = document.getElementById('reader-error');
+            const body = document.getElementById('text-content-body');
+
+            body.innerHTML = '';
+            errorBox.classList.add('hidden');
+
+            if (!forceRefresh) {
+                const cached = await getFromStore(CACHE_STORE, book.id).catch(() => null);
+                if (cached && cached.html) {
+                    body.innerHTML = cached.html;
+                    return;
+                }
+            }
+
+            loading.classList.remove('hidden');
+            try {
+                let html = '';
+                const url = book.url || '';
+                const wikiMatch = url.match(/^https?:\/\/([a-z-]+)\.wikipedia\.org\/wiki\/([^#?]+)/i);
+
+                if (wikiMatch) {
+                    const lang = wikiMatch[1];
+                    const pageTitle = decodeURIComponent(wikiMatch[2]);
+                    const apiUrl = `https://${lang}.wikipedia.org/w/api.php?action=parse&page=${encodeURIComponent(pageTitle)}&prop=text|displaytitle&format=json&origin=*`;
+                    const res = await fetch(apiUrl);
+                    const data = await res.json();
+                    if (data.parse && data.parse.text && data.parse.text['*']) {
+                        const parser = new DOMParser();
+                        const doc = parser.parseFromString(data.parse.text['*'], 'text/html');
+                        doc.querySelectorAll('.mw-editsection, .reference, .reflist, .navbox, .infobox, style, script').forEach(el => el.remove());
+                        html = `<h1>${escapeHtml(book.title)}</h1>` + doc.body.innerHTML;
+                    } else {
+                        throw new Error('Wiki parse failed');
+                    }
+                } else {
+                    const proxyUrl = `https://r.jina.ai/${url}`;
+                    const res = await fetch(proxyUrl);
+                    if (!res.ok) throw new Error('Proxy failed');
+                    const text = await res.text();
+                    const paragraphs = text.split(/\n{2,}/).filter(Boolean).map(p => `<p>${escapeHtml(p)}</p>`).join('');
+                    html = `<h1>${escapeHtml(book.title)}</h1>${paragraphs}`;
+                }
+
+                body.innerHTML = html;
+                await saveToStore(CACHE_STORE, { id: book.id, html, updatedAt: Date.now() }).catch(() => {});
+            } catch {
+                errorBox.classList.remove('hidden');
+            } finally {
+                loading.classList.add('hidden');
+            }
+        }
+
+        function openManualPasteModal() {
+            document.getElementById('manual-paste-input').value = '';
+            document.getElementById('manual-paste-modal').classList.remove('hidden');
+        }
+
+        async function saveManualPaste() {
+            if (!currentBook) return;
+            const text = document.getElementById('manual-paste-input').value.trim();
+            if (!text) return;
+            const html = `<h1>${escapeHtml(currentBook.title)}</h1>` + text.split(/\n+/).map(p => `<p>${escapeHtml(p)}</p>`).join('');
+            await saveToStore(CACHE_STORE, { id: currentBook.id, html, updatedAt: Date.now() }).catch(() => {});
+            document.getElementById('manual-paste-modal').classList.add('hidden');
+            document.getElementById('reader-error').classList.add('hidden');
+            document.getElementById('text-content-body').innerHTML = html;
+            showToast('Đã lưu nội dung đọc sạch!');
+        }
+
+        // ==================== SIDEBAR: GHI CHÚ, ĐÁNH DẤU, TRA CỨU ====================
+        function toggleSidebar(forceOpen = null) {
+            const sidebar = document.getElementById('reader-sidebar');
+            if (forceOpen === true) sidebar.classList.remove('hidden');
+            else if (forceOpen === false) sidebar.classList.add('hidden');
+            else sidebar.classList.toggle('hidden');
+        }
+
+        function switchSidebarTab(tab) {
+            ['notes', 'bookmarks', 'lookup'].forEach(t => {
+                document.getElementById(`tab-content-${t}`).classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`tab-btn-${t}`);
+                btn.className = t === tab
+                    ? 'flex-1 py-2 text-xs font-semibold rounded-lg bg-white text-indigo-600 shadow-sm transition'
+                    : 'flex-1 py-2 text-xs font-semibold rounded-lg text-slate-600 hover:bg-white/60 transition';
+            });
+        }
+
+        // Ghi chú
+        function addNote(prefillText = null) {
+            if (!currentBook) return;
+            const input = document.getElementById('new-note-input');
+            const text = (prefillText !== null ? prefillText : input.value).trim();
+            if (!text) return;
+            currentBook.notes = currentBook.notes || [];
+            currentBook.notes.unshift({
+                id: 'n_' + Date.now(),
+                text,
+                page: currentBook.type === 'pdf' ? pdfPageNum : null,
+                createdAt: Date.now()
+            });
+            saveBooks();
+            if (prefillText === null) input.value = '';
+            renderNotes();
+            showToast('Đã lưu ghi chú!');
+        }
+
+        function deleteNote(noteId) {
+            if (!currentBook) return;
+            currentBook.notes = (currentBook.notes || []).filter(n => n.id !== noteId);
+            saveBooks();
+            renderNotes();
+        }
+
+        function renderNotes() {
+            const list = document.getElementById('notes-list');
+            const notes = currentBook?.notes || [];
+            if (notes.length === 0) {
+                list.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">Chưa có ghi chú nào.</p>';
+                return;
+            }
+            list.innerHTML = notes.map(n => `
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                    <p class="text-slate-700 whitespace-pre-wrap leading-relaxed mb-2">${escapeHtml(n.text)}</p>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>${n.page ? `Trang ${n.page} • ` : ''}${new Date(n.createdAt).toLocaleDateString('vi-VN')}</span>
+                        <button onclick="deleteNote('${n.id}')" class="hover:text-rose-500"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Đánh dấu trang
+        function quickBookmark() {
+            if (!currentBook) return;
+            const label = currentBook.type === 'pdf' ? `Trang ${pdfPageNum}` : `Vị trí lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+            currentBook.bookmarks = currentBook.bookmarks || [];
+            currentBook.bookmarks.unshift({
+                id: 'bm_' + Date.now(),
+                label,
+                page: currentBook.type === 'pdf' ? pdfPageNum : null,
+                scrollTop: document.getElementById('reader-content-area').scrollTop,
+                createdAt: Date.now()
+            });
+            saveBooks();
+            renderBookmarks();
+            showToast(`Đã đánh dấu: ${label}`);
+        }
+
+        function addBookmark() {
+            if (!currentBook) return;
+            const input = document.getElementById('new-bookmark-label');
+            const label = input.value.trim() || (currentBook.type === 'pdf' ? `Trang ${pdfPageNum}` : 'Dấu trang');
+            currentBook.bookmarks = currentBook.bookmarks || [];
+            currentBook.bookmarks.unshift({
+                id: 'bm_' + Date.now(),
+                label,
+                page: currentBook.type === 'pdf' ? pdfPageNum : null,
+                scrollTop: document.getElementById('reader-content-area').scrollTop,
+                createdAt: Date.now()
+            });
+            input.value = '';
+            saveBooks();
+            renderBookmarks();
+            showToast('Đã thêm dấu trang!');
+        }
+
+        function jumpToBookmark(bmId) {
+            const bm = (currentBook?.bookmarks || []).find(b => b.id === bmId);
+            if (!bm) return;
+            if (currentBook.type === 'pdf' && bm.page) {
+                pdfPageNum = bm.page;
+                renderPdfPage(pdfPageNum);
+            } else if (typeof bm.scrollTop === 'number') {
+                document.getElementById('reader-content-area').scrollTo({ top: bm.scrollTop, behavior: 'smooth' });
+            }
+        }
+
+        function deleteBookmark(bmId) {
+            if (!currentBook) return;
+            currentBook.bookmarks = (currentBook.bookmarks || []).filter(b => b.id !== bmId);
+            saveBooks();
+            renderBookmarks();
+        }
+
+        function renderBookmarks() {
+            const list = document.getElementById('bookmarks-list');
+            const bms = currentBook?.bookmarks || [];
+            if (bms.length === 0) {
+                list.innerHTML = '<p class="text-xs text-slate-400 text-center py-6">Chưa có dấu trang nào.</p>';
+                return;
+            }
+            list.innerHTML = bms.map(b => `
+                <div class="flex items-center justify-between gap-2 bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2 text-xs">
+                    <button onclick="jumpToBookmark('${b.id}')" class="flex-1 text-left font-medium text-amber-900 truncate hover:underline">
+                        <i class="fa-solid fa-bookmark text-amber-500 mr-1.5"></i>${escapeHtml(b.label)}
+                    </button>
+                    <button onclick="deleteBookmark('${b.id}')" class="text-amber-400 hover:text-rose-500"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            `).join('');
+        }
+
+        // Tra cứu & Giải thích
+        function setLookupSource(src) {
+            currentLookupSource = src;
+            document.getElementById('lookup-src-wiki').className = src === 'wiki'
+                ? 'flex-1 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 transition'
+                : 'flex-1 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 text-slate-600 border border-transparent hover:bg-slate-200 transition';
+            document.getElementById('lookup-src-ai').className = src === 'ai'
+                ? 'flex-1 py-1.5 text-[11px] font-semibold rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 transition'
+                : 'flex-1 py-1.5 text-[11px] font-semibold rounded-lg bg-slate-100 text-slate-600 border border-transparent hover:bg-slate-200 transition';
+            document.getElementById('lookup-lang-row').classList.toggle('hidden', src !== 'wiki');
+        }
+
+        async function runLookup() {
+            const query = document.getElementById('lookup-query').value.trim();
+            const resultBox = document.getElementById('lookup-result');
+            if (!query) return;
+
+            resultBox.innerHTML = `<div class="text-center py-8 text-slate-500"><i class="fa-solid fa-spinner fa-spin text-xl text-indigo-500 mb-2"></i><p>Đang tra cứu "${escapeHtml(query)}"...</p></div>`;
+
+            if (currentLookupSource === 'wiki') {
+                const lang = document.getElementById('wiki-lang').value || 'vi';
+                try {
+                    const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(query)}`);
+                    if (!res.ok) throw new Error('Not found');
+                    const data = await res.json();
+                    const extract = data.extract || 'Không có tóm tắt.';
+                    const pageUrl = data.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(query)}`;
+                    resultBox.innerHTML = `
+                        <h4 class="font-bold text-slate-900 text-sm">${escapeHtml(data.title || query)}</h4>
+                        <p class="leading-relaxed text-slate-700">${escapeHtml(extract)}</p>
+                        <div class="pt-2 flex flex-wrap gap-2">
+                            <button onclick="addNote(${JSON.stringify(`[Wiki: ${data.title || query}] ${extract}`).replace(/"/g, '&quot;')})" class="px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg text-[11px] font-semibold hover:bg-indigo-700">
+                                <i class="fa-solid fa-note-sticky mr-1"></i> Lưu vào ghi chú
+                            </button>
+                            <a href="${pageUrl}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-[11px] font-semibold text-slate-700 hover:bg-slate-100">
+                                Xem Wikipedia
+                            </a>
+                        </div>
+                    `;
+                } catch {
+                    resultBox.innerHTML = `<p class="text-rose-500 text-center py-6">Không tìm thấy mục từ "${escapeHtml(query)}" trên Wikipedia (${lang}).</p>`;
+                }
+            } else {
+                try {
+                    const apiKey = '';
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                    const payload = {
+                        contents: [{ parts: [{ text: `Giải thích ngắn gọn, dễ hiểu bằng tiếng Việt về: "${query}"` }] }]
+                    };
+                    const res = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const json = await res.json();
+                    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || 'Không nhận được phản hồi từ AI.';
+                    resultBox.innerHTML = `
+                        <h4 class="font-bold text-indigo-700 text-xs uppercase tracking-wide"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Giải thích AI</h4>
+                        <p class="leading-relaxed text-slate-700 whitespace-pre-wrap">${escapeHtml(text)}</p>
+                        <button onclick="addNote(${JSON.stringify(`[AI: ${query}] ${text}`).replace(/"/g, '&quot;')})" class="mt-2 px-2.5 py-1.5 bg-indigo-600 text-white rounded-lg text-[11px] font-semibold hover:bg-indigo-700">
+                            <i class="fa-solid fa-note-sticky mr-1"></i> Lưu vào ghi chú
+                        </button>
+                    `;
+                } catch {
+                    resultBox.innerHTML = `<p class="text-amber-700 bg-amber-50 p-3 rounded-lg">Không thể kết nối AI lúc này. Bạn có thể chuyển sang tab <b>Wikipedia</b> để tra cứu miễn phí không cần API key.</p>`;
+                }
+            }
+        }
+
+        // ==================== XUẤT / NHẬP JSON ====================
+        function exportData() {
+            const blob = new Blob([JSON.stringify(books, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `sachcuatoi-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Đã xuất bản sao lưu JSON!');
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!Array.isArray(imported)) throw new Error();
+                    books = imported;
+                    saveBooks();
+                    renderLibrary();
+                    showToast(`Đã nhập ${books.length} cuốn sách!`);
+                } catch {
+                    showToast('File JSON không hợp lệ!', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // ==================== KHỞI CHẠY ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadBooks();
+            renderLibrary();
+            initDB().catch(() => {});
+
+            document.getElementById('search-input').addEventListener('input', renderLibrary);
+
+            const confirmOkBtn = document.getElementById('confirm-ok-btn');
+            if (confirmOkBtn) {
+                confirmOkBtn.addEventListener('click', () => {
+                    if (confirmCallback) confirmCallback();
+                    closeConfirmModal();
+                });
+            }
+
+            // Bôi đen chữ khi đang đọc -> hiện nút Tra cứu nhanh
+            const quickBtn = document.getElementById('quick-lookup-btn');
+            document.getElementById('reader-content-area').addEventListener('mouseup', (e) => {
+                const selected = window.getSelection().toString().trim();
+                if (selected.length > 0 && selected.length < 120) {
+                    quickBtn.style.left = Math.min(window.innerWidth - 130, e.clientX) + 'px';
+                    quickBtn.style.top = Math.max(10, e.clientY - 40) + 'px';
+                    quickBtn.classList.remove('hidden');
+                    quickBtn.onclick = () => {
+                        quickBtn.classList.add('hidden');
+                        document.getElementById('lookup-query').value = selected;
+                        toggleSidebar(true);
+                        switchSidebarTab('lookup');
+                        runLookup();
+                    };
+                } else {
+                    quickBtn.classList.add('hidden');
+                }
+            });
+        });
+    </script>
+</body>
+</html>
